@@ -23,7 +23,7 @@ jobs:
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: '21'
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
@@ -56,18 +56,15 @@ jobs:
 
           PROJECT_DIR=$(dirname "$PACKAGE")
           echo "dir=$PROJECT_DIR" >> "$GITHUB_OUTPUT"
-
           echo "Project directory: $PROJECT_DIR"
 
       - name: Install dependencies
         working-directory: ${{ steps.project.outputs.dir }}
-        run: |
-          npm install
+        run: npm install
 
       - name: Build game
         working-directory: ${{ steps.project.outputs.dir }}
-        run: |
-          npm run build
+        run: npm run build
 
       - name: Configure Capacitor
         working-directory: ${{ steps.project.outputs.dir }}
