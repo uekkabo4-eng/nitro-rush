@@ -8,6 +8,9 @@ on:
       - 'nitro-rush-complete.zip'
       - '.github/workflows/build-apk.yml'
 
+permissions:
+  contents: read
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -27,21 +30,69 @@ jobs:
         with:
           node-version: '20'
 
+      - name: Check ZIP file
+        run: |
+          test -f nitro-rush-complete.zip || {
+            echo "ERROR: ZIP file not found"
+            exit 1
+          }
+
       - name: Extract game project
         run: |
-          mkdir game
+          mkdir -p game
           unzip -o nitro-rush-complete.zip -d game
-          find game -maxdepth 3 -type f | head -100
+          echo "Extracted files:"
+          find game -maxdepth 4 -type f | head -100
 
-      - name: Install dependencies and build APK
-        working-directory: game
+      - name: Locate project directory
+        id: project
+        run: |
+          PACKAGE=$(find game -name package.json -type f | head -1)
+
+          if [ -z "$PACKAGE" ]; then
+            echo "ERROR: package.json not found"
+            exit 1
+          fi
+
+          PROJECT_DIR=$(dirname "$PACKAGE")
+          echo "dir=$PROJECT_DIR" >> "$GITHUB_OUTPUT"
+
+          echo "Project directory: $PROJECT_DIR"
+
+      - name: Install dependencies
+        working-directory: ${{ steps.project.outputs.dir }}
         run: |
           npm install
+
+      - name: Build game
+        working-directory: ${{ steps.project.outputs.dir }}
+        run: |
           npm run build
-          npm install @capacitor/android
-          npx cap add android
+
+      - name: Configure Capacitor
+        working-directory: ${{ steps.project.outputs.dir }}
+        run: |
+          npm install @capacitor/core@latest @capacitor/cli@latest @capacitor/android@latest
+
+          if [ ! -f capacitor.config.json ] && \
+             [ ! -f capacitor.config.ts ] && \
+             [ ! -f capacitor.config.js ]; then
+            npx cap init "Nitro Rush" "com.nitrorush.game" \
+              --web-dir=dist
+          fi
+
+      - name: Add Android platform
+        working-directory: ${{ steps.project.outputs.dir }}
+        run: |
+          if [ ! -d android ]; then
+            npx cap add android
+          fi
+
           npx cap sync android
-          cd android
+
+      - name: Build Android APK
+        working-directory: ${{ steps.project.outputs.dir }}/android
+        run: |
           chmod +x gradlew
           ./gradlew assembleDebug
 
@@ -49,5 +100,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: Nitro-Rush-APK
-          path: game/android/app/build/outputs/apk/debug/app-debug.apk
+          path: ${{ steps.project.outputs.dir }}/android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 7
           
